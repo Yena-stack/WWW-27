@@ -1,10 +1,11 @@
 {
+  "version": "2026-12-13",
   "passed": true,
   "checks": [
-    "Adjustment query parameters restored",
-    "Pinned A/B comparison restored",
-    "Mobile explorer/adjustment/methods fit viewport",
-    "Single header in DOM",
-    "GitHub project subdirectory asset paths"
-  ]
+    "Pinned comparison restored on reload",
+    "Link from China Q197 to Figure 6.5",
+    "Desktop and mobile group filters",
+    "Adjustment and methods tabs"
+  ],
+  "errors": []
 }

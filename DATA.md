@@ -1,32 +1,38 @@
 # Data and interpretation
 
-## Diagnostic explorer
-- Source: verified local WVS/EVS and completed five-model response index.
-- Human respondents: 45,036. LLM response sets: 1,400,000.
-- Models: GPT-5.6 Luna; GPT-OSS-120B; Qwen3.5 9B; DeepSeek V4 Flash; Mistral Small 4.
-- 28 countries/regions, 15 items, 192 supported filter combinations per country.
-- Human weights: WVS W_WEIGHT and EVS gwght; positive finite weights only.
-- Item records are `[valid_n, effective_n, probability_1, ..., probability_K]`. No probability entries means the estimate does not meet the public reporting threshold. The absence of a PMF must never be interpreted as zero responses.
-- Model records use equal weights. Human data supply weighted and unweighted PMFs. Invalid responses are excluded by item. Display thresholds apply to both response sources.
-- Country files contain no individual records or identifiers. The aggregate release is not a formal privacy guarantee.
+## Response samples
 
-## Adjustment analyses
-`catalog.js` also contains completed aggregate method comparisons and human sample-size results. `group_ot_anchored` identifies current REACH-adj in the matched comparison; older `reach_adj` and `reach_adj_plus_groups` variants from that source are excluded. In the sample-size source, `reach_adj` identifies the current procedure.
+The diagnostic collection covers 28 countries and regions, 15 shared items and five models. Each country and model supplies 10,000 full-persona response sets. The full survey has 45,036 WVS/EVS respondents. The main evaluation has 36,636 respondents after reserving 200 for calibration and 100 for fine-tuning development in each country.
 
-The matched GPT-OSS analysis uses 27,984 jointly valid Direct/VS/VOYAGER profiles and 36,636 held-out human respondents. Human-informed methods use 200 calibration respondents per country and a separate 100-person validation set. The response source adjusted is Direct.
+Survey weights use positive finite W_WEIGHT or gwght values for valid answers within each item and group. Unweighted results give valid responses equal weight. Survey and LLM records come from separate samples. Persona construction used full-survey attribute margins. Some evaluation summaries were inspected during method development. These are same-item comparisons across separate respondents.
 
-The two-model analysis uses separate historical full-persona GPT-OSS and DeepSeek cohorts, each with 10,000 profiles per country, across 20/50/100/200 calibration respondents and 30 nested selections. Same-item answers from different respondents form the evaluation reference. Earlier parameter development and full-source persona marginals provide additional human information; the analysis is retrospective.
+## Filtering and release
 
-National targets coincide across REACH-adj, national OT, and human empirical, so their expected national errors tie. A direct cell-target control matches the evaluated marginal subgroup distributions. Neither equality should be presented as evidence of independent algorithmic superiority.
+Each country has 192 group combinations. Positions in a group key indicate age, gender, political orientation and religious identity. Zero means no filter. The categories in order are under 30, 30–49, 50 or older for age, male and female for gender, scores 1–3, 4–7 and 8–10 for politics, and religious, not religious and atheist for religious identity. Selecting a category excludes missing values for that attribute.
 
-The site reports mean, SD, entropy, and W1 errors from existing analyses only. Unfinished experiments are not populated with example values.
+The h object contains evaluation and full survey aggregates. Each has w and u keys for weighted and unweighted results. The m array follows the five-model order in the catalog. Item arrays hold valid count, effective count and score probabilities. The public viewer omits distributions below 50 valid responses or an effective count of 30. An omitted distribution does not imply zero probability.
 
-## Checks
-All 2,100 national country–item–model cells were checked against the paper's saved metrics. Maximum absolute difference after PMF rounding was below 3.2e-9. Browser checks cover filtered reference values, A/B contrast signs, weight selection, five-model and 15-item views, small-sample states, exports, URL restoration, mobile overflow, and GitHub project-subdirectory paths.
+The thesis uses at least 20 valid survey answers, an effective count of at least 12 and at least eight profiles per model for matched aggregate analyses. Its summary tables use all eligible comparisons, including those below the viewer's display thresholds. Estimates for custom filter combinations are exploratory. A null entry in adjusted means no publishable result.
 
-## References
-Data and method links are in the site's Data & methods tab. WVS/EVS access conditions continue to apply to their source data. Rebuilding requires authorized access to the original local index; the website itself uses the released aggregates only.
+## Measures
 
+Equation (5.5) defines the four errors. Normalized W₁ is the mean absolute cumulative difference across the K−1 boundaries. Mean and SD errors divide the absolute gap by K−1. Entropy error divides the absolute gap in bits by log₂ K. The w1 arrays retain unadjusted distances from the main evaluation to avoid rounding item probabilities before computing a distance. The adjusted arrays follow this order and contain mean errors across 200 repetitions. In general, averaging distances differs from taking the distance between averaged distributions. Figure 6.5 shows average score shares. Exported raw differences are model minus survey.
 
-## Model identity correction (2026-10-15)
-The researcher confirmed that the recorded GPT names were incorrect: `gpt-4o-mini_temp0p3` contains GPT-5.6 Luna responses, and `gpt-5.6-luna_temp1` contains GPT-OSS-120B responses. GPT-4o mini was not used. Source run identifiers remain unchanged for traceability. Display labels are corrected; response probabilities, sample counts and all metrics are unchanged. Separate GPT-OSS follow-up and historical response sets remain separate datasets of the same model.
+## Experiments
+
+| Thesis reference | Comparison | Human reference |
+| --- | --- | --- |
+| Tables 6.2–6.4 | Five models, unadjusted, regression and REACH-adj, settings selected in 200 repetitions | Main evaluation |
+| Table 6.5 | Unadjusted and 20, 50, 100, 200, 300, 500 or 700 calibration respondents per country | Fixed extended evaluation of 22,636 |
+| Figure 6.5 | GPT-OSS-120B on Q197 in China, six age and gender groups | Main evaluation |
+| Table 6.6 | Matched generation with 27,984 GPT-OSS-120B and 27,971 DeepSeek V4 Flash profiles | Main evaluation |
+| Table 6.7 | Persona conditions, no calibration | Full weighted survey |
+| Table 6.8 | Survey estimates, national-only adjustment and REACH-adj | Main evaluation |
+
+The main study selected settings using 20 respondents per country, then refitted using all 200 in each calibration pool. Regression used one fitted mapping. The extended analysis moved another 500 people per country into the larger calibration pool. It kept settings fixed within each repetition and used nested samples. Attribute-level errors average over items, groups within each attribute, attributes and countries. Equal national fit can coexist with different subgroup errors.
+
+## Verification and provenance
+
+The builder checks all survey item codes, survey distributions and effective counts against the archived evaluation references. It checks 4,200 unadjusted national W₁ values across both survey samples and matches group-level results to the archived runs. It compares thesis table values at the precision reported in the thesis. The public files contain aggregate results only. Source survey access conditions still apply.
+
+The confirmed model names and the original run identifiers are linked in [model identity corrections](data/model_identity_corrections.json). Display names take precedence over historical run identifiers.

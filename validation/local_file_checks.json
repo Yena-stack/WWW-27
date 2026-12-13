@@ -1,9 +1,11 @@
 {
+  "version": "2026-12-13",
   "passed": true,
   "checks": [
-    "file:// launch without a server",
-    "Mobile chart uses readable viewBox",
-    "Mobile adjustment fits viewport"
+    "Local HTTP preview",
+    "No page-level overflow in response, adjustment or methods view at 320, 390, 820 and 1080 CSS pixels",
+    "Chart ticks at 390 CSS pixels",
+    "Expandable mobile filters"
   ],
   "errors": []
 }
