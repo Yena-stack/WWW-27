@@ -4,11 +4,11 @@ const $=s=>document.querySelector(s),$$=s=>Array.from(document.querySelectorAll(
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=(v,d=3)=>Number.isFinite(v)?v.toFixed(d):'—',count=n=>Number(n||0).toLocaleString('en-US'),sign=(v,d=3)=>Number.isFinite(v)?`${v>0?'+':''}${v.toFixed(d)}`:'—';
 const colors=['#285e91','#927240','#35786f','#8a617b','#677095'];
-let state={view:'explorer',country:'France',model:'0',age:'0',gender:'0',politics:'0',religion:'0',weight:'w',question:'monitor_emails',panel:'detail',sample:'evaluation',caseScore:'1',matchedModel:'gpt',matchedScope:'subgroup',adjustModel:'gpt',adjustScope:'country',sampleSize:'200'},current=null,pinned=null,seq=0,toastTimer;
+let state={distribution:'after',view:'explorer',country:'France',model:'0',age:'0',gender:'0',politics:'0',religion:'0',weight:'w',question:'monitor_emails',panel:'detail',sample:'evaluation',caseScore:'1',matchedModel:'gpt',matchedScope:'subgroup',adjustModel:'gpt',adjustScope:'country',sampleSize:'200'},current=null,pinned=null,seq=0,toastTimer;
 const loads=new Map();
 const q=()=>M.questions.find(x=>x.id===state.question),indices=()=>state.model==='all'?[0,1,2,3,4]:[Number(state.model)];
 const groupText=f=>['age','gender','politics','religion'].map(k=>({age:['','Under 30','Age 30–49','Age 50+'],gender:['','Male','Female'],politics:['','Left (1–3)','Middle (4–7)','Right (8–10)'],religion:['','Religious','Not religious','Atheist']}[k][Number(f[k])])).filter(Boolean).join(' · ')||'All respondents';
-function loadCountry(country){if(window.REACH_COUNTRIES?.[country])return Promise.resolve(window.REACH_COUNTRIES[country]);if(loads.has(country))return loads.get(country);const file=M.countries.find(c=>c.name===country).file;const promise=new Promise((res,rej)=>{const s=document.createElement('script');s.src=new URL(`../data/${file}.js?v=20261213`,new URL('./assets/app.js',document.baseURI)).href;s.onload=()=>res(window.REACH_COUNTRIES[country]);s.onerror=()=>{loads.delete(country);s.remove();rej(Error('Could not load this country. Check the connection and try another country, then return.'));};document.head.append(s);});loads.set(country,promise);return promise;}
+function loadCountry(country){if(window.REACH_COUNTRIES?.[country])return Promise.resolve(window.REACH_COUNTRIES[country]);if(loads.has(country))return loads.get(country);const file=M.countries.find(c=>c.name===country).file;const promise=new Promise((res,rej)=>{const s=document.createElement('script');s.src=new URL(`../data/${file}.js?v=20261215`,new URL('./assets/app.js',document.baseURI)).href;s.onload=()=>res(window.REACH_COUNTRIES[country]);s.onerror=()=>{loads.delete(country);s.remove();rej(Error('Could not load this country. Check the connection and try another country, then return.'));};document.head.append(s);});loads.set(country,promise);return promise;}
 function stats(a){if(!a)return {n:0,eff:0};const [n,eff,...raw]=a;if(!raw.length)return {n,eff};const sum=raw.reduce((s,v)=>s+v,0),p=raw.map(v=>v/sum),mean=p.reduce((s,v,i)=>s+v*(i+1),0),sd=Math.sqrt(p.reduce((s,v,i)=>s+v*(i+1-mean)**2,0)),entropy=-p.reduce((s,v)=>s+(v>0?v*Math.log2(v):0),0);return {n,eff,p,mean,sd,entropy};}
 function diff(a,b){if(!a.p||!b.p)return {};let cumulative=0,total=0;for(let i=0;i<a.p.length-1;i++){cumulative+=a.p[i]-b.p[i];total+=Math.abs(cumulative);}return {w1:a.evaluationW1??(total/(a.p.length-1)),mean:a.mean-b.mean,sd:a.sd-b.sd,entropy:a.entropy-b.entropy};}
 function normalized(d,k) {
@@ -18,6 +18,15 @@ function normalized(d,k) {
 function adjusted(rec,mi,qi) {
   if(rec.filters.sample!=='evaluation' || rec.filters.weight!=='w') return null;
   return rec.data.adjusted[mi][qi];
+}
+// Only main-evaluation comparisons with published errors have adjusted shares.
+function adjustedStats(rec, mi, qi) {
+  const errors = adjusted(rec, mi, qi);
+  const p = rec.data.adjustedShares?.[mi]?.[qi];
+  if (!errors || !p || p.length !== M.questions[qi].maximum) return null;
+  const [n, eff] = rec.data.m[mi][qi];
+  // Adjustment reuses the same profiles. W₁ is the mean run-level error.
+  return {...stats([n, eff, ...p]), evaluationW1: errors[0]};
 }
 function record(f,payload){return {filters:{...f},data:payload[[f.age,f.gender,f.politics,f.religion].join('')]};}
 function human(rec,qi){return stats(rec.data.h[rec.filters.sample][rec.filters.weight][qi]);}
@@ -67,14 +76,92 @@ if(comparable) {
   $('#item-errors').innerHTML=resultTable('Item errors before and after adjustment',['Method', ...headers],rows,ids.length===1?1:-1);
 }
 if(!comparable && ids.length===1){const d=diff(models[0].s,h);$('#summary').innerHTML=[['W₁ ↓',fmt(d.w1),'Normalized distance'],['Δ Mean',sign(d.mean),'LLM − human · raw scale'],['Δ SD',sign(d.sd),'LLM − human · raw scale'],['Δ Entropy',sign(d.entropy),'LLM − human · bits']].map(x=>`<div><small>${x[0]}</small><strong>${x[1]}</strong><span>${x[2]}</span></div>`).join('');$('#summary').hidden=false;}else $('#summary').hidden=true;
-const series=[{label:'Human reference',color:'#a3b0bd',stats:h},...models.map(x=>({label:M.models[x.i].label,color:colors[x.i],stats:x.s}))];$('#legend').innerHTML=series.map(s=>`<span><i style="background:${s.color}"></i>${esc(s.label)}${!s.stats.p?' · unavailable':''}</span>`).join('');$('#distribution').innerHTML=distributionSVG(series,item.maximum);
-$('#stats-table').innerHTML=`<table><caption class="sr-only">Human and LLM response statistics</caption><thead><tr><th>Response source</th><th>Valid n</th><th>Mean</th><th>SD</th><th>Entropy</th><th>W₁ ↓</th></tr></thead><tbody>${series.map((s,i)=>`<tr><td class="model-name">${esc(s.label)}</td><td>${count(s.stats.n)}</td><td>${fmt(s.stats.mean)}</td><td>${fmt(s.stats.sd)}</td><td>${fmt(s.stats.entropy)}</td><td>${i?fmt(diff(s.stats,h).w1):'—'}</td></tr>`).join('')}</tbody></table>`;
-$('#frequency').innerHTML=`<table><thead><tr><th>Score</th>${series.map(s=>`<th>${esc(s.label)}</th>`).join('')}</tr></thead><tbody>${Array.from({length:item.maximum},(_,i)=>`<tr><td>${i+1}</td>${series.map(s=>`<td>${s.stats.p?fmt(100*s.stats.p[i],2)+'%':'—'}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+renderDistribution(item, qi, h, models);
 }
+
+function renderDistribution(item, qi, h, models) {
+  const multi = models.length > 1;
+  const weightedMain = state.sample === 'evaluation' && state.weight === 'w';
+  const results = models.map(({i,s}) => ({
+    i, label: M.models[i].label, before: s, after: adjustedStats(current, i, qi)
+  }));
+  const available = results.some(x => x.after);
+  const showAfter = available && (!multi || state.distribution === 'after');
+  $('#distribution-mode').hidden = !multi || !available;
+  $$('[data-distribution]').forEach(btn =>
+    btn.setAttribute('aria-pressed', String(btn.dataset.distribution === state.distribution)));
+
+  const series = [{label:'Human reference', color:'#a3b0bd', stats:h}];
+  for (const x of results) {
+    if (!multi || !showAfter) {
+      series.push({label:x.label, method:'Unadjusted', color:colors[x.i], stats:x.before});
+    }
+    if (showAfter) {
+      const color = multi ? colors[x.i] : (x.i === 1 ? '#246697' : '#c56225');
+      series.push({label:x.label, method:'Adjusted', color, stats:x.after || {n:null}});
+    }
+  }
+  for (const s of series) {
+    s.name = s.label;
+    if (s.method) s.label += ' (' + s.method + ')';
+  }
+  $('#legend').innerHTML = series.map(s => {
+    const name = multi && available ? s.name : s.label;
+    return `<span><i style="background:${s.color}"></i>${esc(name)}${s.stats.p ? '' : ' (unavailable)'}</span>`;
+  }).join('');
+  $('#distribution').innerHTML = distributionSVG(series, item.maximum);
+  const compact = !multi && $('#stats-table').clientWidth < 610;
+  const names = series.map((s,i) => compact ? ['Human','Before','After'][i] : s.label);
+  const values = series.map(({stats:s},i) => [
+    s.n == null ? '—' : count(s.n), fmt(s.mean), fmt(s.sd),
+    fmt(s.entropy), i ? fmt(diff(s,h).w1) : '—'
+  ]);
+  const measures = ['Valid n','Mean','SD','Entropy','W₁ ↓'];
+  const headings = compact ? ['Measure', ...names] : ['Response source', ...measures];
+  const dataCells = row => row.map(v => `<td>${v}</td>`).join('');
+  const body = compact
+    ? measures.map((m,j) => `<tr><th scope="row">${m}</th>${dataCells(values.map(row=>row[j]))}</tr>`)
+    : series.map(({name,method,color},i) => {
+        const nameCell = `<i style="background:${color}"></i>${esc(name)}` +
+          (method ? `<small> (${method})</small>` : '');
+        return `<tr><td class="model-name">${nameCell}</td>${dataCells(values[i])}</tr>`;
+      });
+  $('#stats-table').innerHTML = `<table class="${compact ? 'compact' : ''}"><caption class="sr-only">Human and model response statistics</caption>
+    <thead><tr>${headings.map(v=>`<th scope="col">${esc(v)}</th>`).join('')}</tr></thead>
+    <tbody>${body.join('')}</tbody></table>`;
+  const rows = Array.from({length:item.maximum}, (_, i) => {
+    const cells = series.map(({stats:s}) => `<td>${s.p ? fmt(100*s.p[i],2)+'%' : '—'}</td>`);
+    return `<tr><td>${i+1}</td>${cells.join('')}</tr>`;
+  });
+  $('#frequency').innerHTML = `<table class="${compact ? 'compact' : ''}"><thead><tr><th>Score</th>${names.map(name => `<th>${esc(name)}</th>`).join('')}</tr></thead>
+    <tbody>${rows.join('')}</tbody></table>`;
+
+  let note = 'Mean and SD use the response scale. Entropy is in bits. Lower W₁ indicates closer agreement.';
+  if (showAfter) {
+    note = 'Adjusted shares and W₁ are averaged separately across 200 runs using the same profiles. Mean, SD and entropy (bits) describe the plotted distributions.';
+  } else if (!weightedMain) {
+    note = 'To see adjusted responses, select Main evaluation and Survey-weighted. ' + note;
+  } else if (!available && h.p && results.some(x => x.before.p)) {
+    note = 'Adjusted shares are unavailable for this selection. ' + note;
+  }
+  $('#distribution-note').textContent = note;
+}
+
 function distributionSVG(series,k){const valid=series.filter(s=>s.stats.p);if(!valid.length)return '<div class="empty">No reportable distribution for this selection.<br>Broaden the filters to include more respondents.</div>';const W=Math.max(234,Math.min(1200,$('#distribution').clientWidth||900)),H=315,l=46,r=12,t=16,b=40,pw=W-l-r,ph=H-t-b,step=pw/k,max=Math.max(.1,...valid.flatMap(s=>s.stats.p)),top=Math.min(1,Math.ceil(max*5)/5);let out=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Response distribution. Exact percentages are available in the table below.">`;
 for(let i=0;i<=4;i++){const y=t+ph*(1-i/4);out+=`<path d="M${l},${y}H${W-r}" stroke="#e6edf2"/><text x="${l-10}" y="${y+4}" text-anchor="end" font-size="16" fill="#6b7c89">${Math.round(top*100*i/4)}</text>`;}
 for(let j=0;j<k;j++){const cx=l+step*(j+.5);out+=`<text x="${cx}" y="${H-10}" text-anchor="middle" font-size="16" fill="#4d6374">${j+1}</text>`;}
-if(series.length===2){const bw=Math.min(30,step*.3);series.forEach((s,si)=>{if(!s.stats.p)return;s.stats.p.forEach((p,j)=>{const h=p/top*ph,x=l+step*(j+.5)+(si===0?-bw-2:2),y=t+ph-h;out+=`<rect x="${x}" y="${y}" width="${bw}" height="${Math.max(.2,h)}" rx="2" fill="${s.color}"><title>${esc(s.label)} · score ${j+1}: ${fmt(p*100,2)}%</title></rect>`;});});}
+if (series.length <= 3) {
+  const n = series.length, gap = Math.min(4,step*0.045);
+  const bw = Math.min(30, (step*0.78 - (n-1)*gap) / n);
+  for (const [si,s] of valid.entries()) {
+    s.stats.p.forEach((p,j) => {
+      const height = p/top*ph;
+      const x = l + step*(j+.5) + (si-(valid.length-1)/2)*(bw+gap) - bw/2;
+      const title = esc(s.label) + ', score ' + (j+1) + ', ' + fmt(p*100,2) + '%';
+      out += `<rect x="${x}" y="${t+ph-height}" width="${bw}" height="${height}" rx="${Math.min(2,bw/3)}" fill="${s.color}"><title>${title}</title></rect>`;
+    });
+  }
+}
 else{if(series[0].stats.p)series[0].stats.p.forEach((p,j)=>{const h=p/top*ph;out+=`<rect x="${l+step*j+step*.18}" y="${t+ph-h}" width="${step*.64}" height="${h}" fill="#dce3e9"/>`;});series.slice(1).forEach(s=>{if(!s.stats.p)return;const coords=s.stats.p.map((p,j)=>[l+step*(j+.5),t+ph-p/top*ph]);out+=`<polyline points="${coords.map(z=>z.join(',')).join(' ')}" fill="none" stroke="${s.color}" stroke-width="2"/>`;coords.forEach(([x,y],j)=>out+=`<circle cx="${x}" cy="${y}" r="3" fill="${s.color}"><title>${esc(s.label)} · score ${j+1}: ${fmt(s.stats.p[j]*100,2)}%</title></circle>`);});}return out+'</svg>';}
 function renderOverview(){const ids=indices();let rows='';M.categories.forEach((cat,ci)=>{rows+=`<tr class="category-row"><td colspan="${ids.length+2}">${esc(cat)}</td></tr>`;M.questions.forEach((item,qi)=>{if(item.category!==ci)return;const h=human(current,qi);rows+=`<tr><td class="overview-label"><button class="row-link" data-question="${item.id}">${esc(item.label)} ↗</button><p class="field-note">Scale 1–${item.maximum}</p></td><td>${count(h.n)}${h.p?'':' *'}</td>${ids.map(mi=>{const v=diff(modelStats(current,mi,qi),h).w1;return `<td>${Number.isFinite(v)?`<span class="cell-bar"><span style="width:${v*100}%"></span></span>${fmt(v)}`:'—'}</td>`;}).join('')}</tr>`;});});$('#overview').innerHTML=`<table><caption class="sr-only">Normalized distribution distance for all 15 questions</caption><thead><tr><th>Question</th><th>Human valid n</th>${ids.map(i=>`<th>${esc(M.models[i].label)}<br>W₁ ↓</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table><p class="chart-note">* Human estimates below the reporting threshold. Each question is evaluated separately; the 15 responses are not combined into one attitude score.</p>`;}
 function renderComparison(){const el=$('#comparison');el.hidden=!pinned;if(!pinned)return;const qi=M.questions.indexOf(q()),ha=human(pinned,qi),hb=human(current,qi),hc=ha.p&&hb.p?hb.mean-ha.mean:NaN;el.innerHTML=`<p class="eyebrow">Pinned comparison · B minus A</p><h3>Does the group difference carry over?</h3><p class="chart-note">A: ${esc(pinned.filters.country)} · ${esc(groupText(pinned.filters))} · ${sampleName(pinned.filters)}<br>B: ${esc(state.country)} · ${esc(groupText(state))} · ${sampleName(state)}</p><div class="table-wrap"><table><thead><tr><th>Model</th><th>Human mean difference</th><th>LLM mean difference</th><th>Absolute contrast error ↓</th></tr></thead><tbody>${indices().map(mi=>{const a=modelStats(pinned,mi,qi),b=modelStats(current,mi,qi),mc=a.p&&b.p?b.mean-a.mean:NaN;return `<tr><td>${esc(M.models[mi].label)}</td><td>${sign(hc)}</td><td>${sign(mc)}</td><td>${fmt(Math.abs(mc-hc))}</td></tr>`;}).join('')}</tbody></table></div><p class="chart-note">Differences use the item’s original scale. This is a descriptive contrast, without a test of statistical significance. ${pinned.filters.weight!==state.weight?'A and B use different human weighting settings.':''}</p>`;}
@@ -197,8 +284,11 @@ function renderMethods(){const zones=[...new Set(M.countries.map(c=>c.zone))];$(
 function csv(rows){return '\uFEFF'+rows.map(row=>row.map(v=>'"'+String(v??'').replaceAll('"','""')+'"').join(',')).join('\r\n');}
 function download(content,type,name){const blob=new Blob([content],{type}),u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);toast('Download prepared.');}
 function exportSummary(){if(!current)return;const rows=[['country','age_group','gender','political_orientation','religious_identity','human_weighting','survey_sample','question','model','human_valid_n','human_effective_n','llm_valid_n','human_mean','llm_mean','human_sd','llm_sd','human_entropy_bits','llm_entropy_bits','normalized_w1','delta_mean','delta_sd','delta_entropy_bits','mean_error','sd_error','entropy_error',
-'reach_adj_W1','reach_adj_mean_error','reach_adj_sd_error','reach_adj_entropy_error','data_version']];for(const mi of indices())M.questions.forEach((item,qi)=>{const h=human(current,qi),m=modelStats(current,mi,qi),d=diff(m,h);rows.push([state.country,$('#age').selectedOptions[0].text,$('#gender').selectedOptions[0].text,$('#politics').selectedOptions[0].text,$('#religion').selectedOptions[0].text,state.weight==='w'?'survey_weighted':'unweighted',state.sample,item.id,M.models[mi].label,h.n,h.eff,m.n,h.mean,m.mean,h.sd,m.sd,h.entropy,m.entropy,d.w1,d.mean,d.sd,d.entropy,...normalized(d,item.maximum).slice(1),...(adjusted(current,mi,qi)??[null,null,null,null]),M.version]);});download(csv(rows),'text/csv;charset=utf-8','reach-response-comparison.csv');}
-function exportReview(){if(!current)return;const packageRecord=rec=>({filters:rec.filters,items:M.questions.map((q,qi)=>({question:q.id,human:human(rec,qi),models:indices().map(i=>({model:M.models[i].label,stats:modelStats(rec,i,qi),comparison:diff(modelStats(rec,i,qi),human(rec,qi)),reachAdjustedMeanErrors:adjusted(rec,i,qi)}))}))});download(JSON.stringify({artifact:'REACH Response Explorer',version:M.version,adjustedMetricOrder:['W1','mean','SD','entropy'],fingerprint:M.fingerprint,exportedAt:new Date().toISOString(),decision:$('#decision').value,note:$('#note').value,current:packageRecord(current),groupA:pinned?packageRecord(pinned):null,reportingThreshold:{validN:50,effectiveN:30},interpretation:'Descriptive point estimates from separate human and LLM samples; unavailable distributions withheld; no population or causal inference.'},null,2),'application/json','reach-review-record.json');}
+'reach_adj_W1','reach_adj_mean_error','reach_adj_sd_error','reach_adj_entropy_error','data_version',
+'reach_adj_mean','reach_adj_sd','reach_adj_entropy_bits',
+...Array.from({length:10},(_,i)=>'reach_adj_share_'+(i+1))]];for(const mi of indices())M.questions.forEach((item,qi)=>{const h=human(current,qi),m=modelStats(current,mi,qi),d=diff(m,h),post=adjustedStats(current,mi,qi);rows.push([state.country,$('#age').selectedOptions[0].text,$('#gender').selectedOptions[0].text,$('#politics').selectedOptions[0].text,$('#religion').selectedOptions[0].text,state.weight==='w'?'survey_weighted':'unweighted',state.sample,item.id,M.models[mi].label,h.n,h.eff,m.n,h.mean,m.mean,h.sd,m.sd,h.entropy,m.entropy,d.w1,d.mean,d.sd,d.entropy,...normalized(d,item.maximum).slice(1),...(adjusted(current,mi,qi)??[null,null,null,null]),M.version,
+post?.mean,post?.sd,post?.entropy,...Array.from({length:10},(_,k)=>post?.p?.[k])]);});download(csv(rows),'text/csv;charset=utf-8','reach-response-comparison.csv');}
+function exportReview(){if(!current)return;const packageRecord=rec=>({filters:rec.filters,items:M.questions.map((q,qi)=>({question:q.id,human:human(rec,qi),models:indices().map(i=>({model:M.models[i].label,stats:modelStats(rec,i,qi),comparison:diff(modelStats(rec,i,qi),human(rec,qi)),reachAdjustedMeanErrors:adjusted(rec,i,qi),reachAdjustedDistribution:adjustedStats(rec,i,qi)}))}))});download(JSON.stringify({artifact:'REACH Response Explorer',version:M.version,adjustedAggregation:'Mean score probabilities and mean errors are computed separately across 200 runs. Adjusted descriptive statistics use the displayed distribution.',adjustedMetricOrder:['W1','mean','SD','entropy'],fingerprint:M.fingerprint,exportedAt:new Date().toISOString(),decision:$('#decision').value,note:$('#note').value,current:packageRecord(current),groupA:pinned?packageRecord(pinned):null,reportingThreshold:{validN:50,effectiveN:30},interpretation:'Descriptive point estimates from separate human and LLM samples; unavailable distributions withheld; no population or causal inference.'},null,2),'application/json','reach-review-record.json');}
 
 async function share(){saveURL();try{await navigator.clipboard.writeText(url().href);toast('View link copied, including the pinned comparison.');}catch{$('#share-url').value=url().href;$('#share-dialog').showModal();$('#share-url').select();}}
 async function init(){if(!M||!F){$('#error').hidden=false;$('#error').textContent='Data catalog missing. Upload the complete site folder.';return;}
@@ -213,6 +303,12 @@ if(legacy) {
   }
 }
 for(const key of ['country','model','age','gender','politics','religion','sample','weight','question']){const el=$('#'+key),v=params.get(key)??state[key];el.value=[...el.options].some(o=>o.value===v)?v:state[key];state[key]=el.value;el.addEventListener('change',()=>{state[key]=el.value;refresh();});}
+if (params.get('distribution') === 'before') state.distribution = 'before';
+$$('[data-distribution]').forEach(btn => btn.addEventListener('click', () => {
+  state.distribution = btn.dataset.distribution;
+  if (current) renderDetail();
+  saveURL();
+}));
 if(params.has('view'))state.view=params.get('view');if(params.has('panel'))state.panel=params.get('panel');
 const saved=params.get('groupA');if(saved){try{const f=JSON.parse(saved);
 if(!f.sample && f.age!=='0')$('#legacy').hidden=false;

@@ -11,7 +11,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / 'data'
-VERSION = '2026-12-13'
+VERSION = '2026-12-15'
 META = json.loads((DATA / 'catalog.js').read_text().splitlines()[0].split('=', 1)[1].rstrip(';'))
 MODELS = [m['label'] for m in META['models']]
 TOPICS = [q['id'] for q in META['questions']]
@@ -173,6 +173,8 @@ def normalized_errors(model, human):
 
 
 def main(archive, thesis):
+    from adjusted_shares import AdjustedShares
+    shares = AdjustedShares(archive, META)
     followup = tables(thesis, archive)
     full = csv_rows(archive / 'REACH_working_revision_20261018/results_data/figure2_all_country_item_values.csv')
     held = csv_rows(archive / 'REACH_figure3_n200_20261021/data/country_item_model_metrics.csv')
@@ -187,6 +189,7 @@ def main(archive, thesis):
         ' & '.join(line.replace(chr(92)+'_', '_').split(' & ')[:2])
         for line in (thesis/'tables/codes.tex').read_text().splitlines() if line.startswith('Q')]
     checks['reportableBeforeAfter'] = 0
+    checks['verifiedAdjustedDistributions'] = 0
     national, single = [], []
     files = {}
     for ci, country in enumerate(META['countries']):
@@ -222,6 +225,7 @@ def main(archive, thesis):
         # distance between mean distributions as a substitute for mean distance.
         adjusted, valid, national_row, single_row = [], [], [], []
         baseline_w1 = []
+        distributions = []
         hp, hn, he = human['evaluation']['w']
         for mi, (mp,mn,me) in enumerate(models):
             with np.load(archive / f'REACH_figure3_n200_20261021/data/n200_m{mi}_c{ci:02}.npz') as run:
@@ -233,6 +237,8 @@ def main(archive, thesis):
                 ok = (eligible & (hn>=META['minimumN']) & (he>=META['minimumEffectiveN']) &
                       (mn>=META['minimumN']) & (me>=META['minimumEffectiveN']))
                 assert np.isfinite(after[ok]).all()
+                distributions.append(shares.reproduce(mi, name, run, hp, mp, ok))
+                checks['verifiedAdjustedDistributions'] += int(ok.sum())
                 valid.append(ok)
                 # Preserve the original distance, including values on a rounding boundary.
                 baseline_w1.append(run['initial'][...,0])
@@ -257,9 +263,11 @@ def main(archive, thesis):
                 'w1':[[float(a[i,j]) if ok[i,j] else None for j in range(15)]
                       for a,ok in zip(baseline_w1,valid)],
                 'adjusted':[[a[i,j].tolist() if ok[i,j] else None for j in range(15)]
-                            for a,ok in zip(adjusted,valid)]}
+                            for a,ok in zip(adjusted,valid)],
+                'adjustedShares':[[p[i,j,:k].tolist() if ok[i,j] else None
+                                   for j,k in enumerate(K)] for p,ok in zip(distributions,valid)]}
             checks['filters'] += 1
-        # Published China case only. Do not infer adjusted percentages from distance scores.
+        # Cross-check against independently saved Figure 6.5 probabilities.
         if name == 'China':
             j = TOPICS.index('monitor_emails')
             case = {}
@@ -274,6 +282,7 @@ def main(archive, thesis):
                 p = probs('REACH-adj')
                 assert len(p) == 4
                 check(sum(p), 1)
+                check(a['adjustedShares'][1][j], p, 1e-9)
                 case[KEYS[idx]] = p
                 checks['figure65Groups'] += 1
             followup['china'] = case
@@ -282,6 +291,7 @@ def main(archive, thesis):
         print(name, 'verified', flush=True)
     assert checks['fullSurvey'] == 45036 and checks['evaluation'] == 36636
     assert checks['eligibleSingle'] == 4451 and checks['nationalW1Checks'] == 4200
+    assert checks['verifiedAdjustedDistributions'] == checks['reportableBeforeAfter'] == 158765
     for key, rows in [('country',national),('subgroup',single)]:
         check(np.mean(rows,axis=0), np.array(followup[key])[:,2,:], .000500001)
     META.update(version=VERSION, evaluationN=checks['evaluation'])

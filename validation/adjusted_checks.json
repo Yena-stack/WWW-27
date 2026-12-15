@@ -1,0 +1,18 @@
+{
+  "version": "2026-12-15",
+  "publishedDistributions": 158765,
+  "withheldDistributions": 244435,
+  "repetitions": 200,
+  "archiveMeanErrorTolerance": 1e-9,
+  "independentCaseChecks": 59,
+  "withheldArchiveCases": 1,
+  "checks": [
+    "All original published human and model aggregates and normalized errors preserved",
+    "Recomputed mean W1, mean, SD and entropy errors match archived main-evaluation errors",
+    "All reportable country cases in the Figure 6.5 analysis match score by score",
+    "South Korea, age 50+, Q177, Qwen3.5 9B, weighted main evaluation",
+    "All-model toggle and restored view, four- and ten-point questions, full survey, unweighted and withheld responses",
+    "Single-model statistics and percentage table at 320 and 390 pixels",
+    "CSV and review JSON include adjusted distributions only when available"
+  ]
+}

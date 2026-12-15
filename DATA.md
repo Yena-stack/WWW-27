@@ -12,7 +12,13 @@ Each country has 192 group combinations. Positions in a group key indicate age, 
 
 The h object contains evaluation and full survey aggregates. Each has w and u keys for weighted and unweighted results. The m array follows the five-model order in the catalog. Item arrays hold valid count, effective count and score probabilities. The public viewer omits distributions below 50 valid responses or an effective count of 30. An omitted distribution does not imply zero probability.
 
-The thesis uses at least 20 valid survey answers, an effective count of at least 12 and at least eight profiles per model for matched aggregate analyses. Its summary tables use all eligible comparisons, including those below the viewer's display thresholds. Estimates for custom filter combinations are exploratory. A null entry in adjusted means no publishable result.
+The thesis uses at least 20 valid survey answers, an effective count of at least 12 and at least eight profiles per model for matched aggregate analyses. Its summary tables use all eligible comparisons, including those below the viewer's display thresholds. Estimates for custom filter combinations are exploratory. A null entry in adjusted or adjustedShares means no publishable result.
+
+## Adjusted response distributions
+
+For the weighted main evaluation, adjustedShares stores the average probability of each score in model, item and score order. Each distribution uses the same profiles and valid count as the original model. Repetitions do not increase the sample size. The builder replays the 200 archived parameter selections, fits targets with the reserved calibration sample and applies the original score transitions. It verifies the four mean errors against the archived values before exporting any shares. Each share is rounded to ten decimal places.
+
+The chart, frequency table and descriptive statistics use the average distribution. W₁ in both tables is the mean of the 200 run-level distances, as in the thesis. Averages of the SD and entropy errors also use individual runs. The CSV fields reach_adj_share_1 through reach_adj_share_10 are proportions. The review JSON stores the normalized shares in reachAdjustedDistribution.p. The overview and pinned group contrasts continue to use the unadjusted responses.
 
 ## Measures
 
